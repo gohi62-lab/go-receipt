@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GO領収書をレシートサイズに</title>
+<title>タクシー料金レシート生成</title>
 <style>
 :root{--bg:#eef0f3;--fg:#1d2230;--mut:#5f6672;--card:#fff;--line:#d5d8dd;--acc:#1f4fd8;--onacc:#fff}
 @media (prefers-color-scheme:dark){:root{--bg:#15171c;--fg:#eceef2;--mut:#a0a7b3;--card:#20232a;--line:#333843;--acc:#7aa2ff;--onacc:#10131a}}
@@ -25,9 +25,9 @@ pre{white-space:pre-wrap;word-break:break-all}
 </head>
 <body>
 <main>
-<h1>GO領収書をレシートサイズに</h1>
-<p class="lead">A4の領収書PDFを選ぶと、58mm幅のレシート風に組み直します。ファイルはこの端末の中だけで処理され、送信されません。</p>
-<label class="pick"><input type="file" id="f" accept="application/pdf" hidden>領収書のPDFを選ぶ</label>
+<h1>タクシー料金レシート生成</h1>
+<p class="lead">タクシー料金のA4のPDFを選ぶと、58mm幅のレシート風に組み直した、個人用の控えを作ります。ファイルはこの端末の中だけで処理され、送信されません。</p>
+<label class="pick"><input type="file" id="f" accept="application/pdf" hidden>PDFを選ぶ</label>
 <div id="err" role="alert"></div>
 <section id="out" hidden>
   <label class="chk"><input type="checkbox" id="co2">CO2の行も入れる</label>
@@ -56,22 +56,6 @@ async function getLines(page){
     for(const i of r.a){if(end!==null&&i.x-end>2)s+=' ';s+=i.s;end=i.x+i.w;}return s.trim();});
 }
 
-async function getLogo(page){
-  const vp=page.getViewport({scale:3}),c=document.createElement('canvas');
-  c.width=vp.width;c.height=vp.height;
-  const g=c.getContext('2d',{willReadFrequently:true});
-  g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
-  await page.render({canvasContext:g,viewport:vp}).promise;
-  const x0=Math.floor(c.width*.3),w=Math.floor(c.width*.4),h=Math.floor(c.height*.13);
-  const d=g.getImageData(x0,0,w,h).data;let a=w,b=h,e=0,f=0;
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=(y*w+x)*4;
-    if(d[k]+d[k+1]+d[k+2]<720){if(x<a)a=x;if(x>e)e=x;if(y<b)b=y;if(y>f)f=y;}}
-  if(e<=a||f<=b)return null;
-  const o=document.createElement('canvas');o.width=e-a+1;o.height=f-b+1;
-  o.getContext('2d').drawImage(c,x0+a,b,o.width,o.height,0,0,o.width,o.height);
-  return o;
-}
-
 function parse(L){
   const T=L.join('\n'),m=(re)=>{const r=T.match(re);return r?r[1].trim():''};
   const d={};
@@ -86,7 +70,7 @@ function parse(L){
     const k=l.match(/^(.+?)[：:\s]+([￥¥][\d,]+)$/);
     if(k)d.rows.push({t:'row',l:k[1],r:k[2].replace('￥','¥')});
     else if(l.startsWith('※'))d.rows.push({t:'note',s:l});}
-  d.pay=b>=0?L.slice(b,(c>=b?c:b)+1).join(''):'';
+  d.pay=(c>=0?L[c]:'').replace(/[A-Za-z]+\s*Pay（(.+?)）/,'$1').replace(/[A-Za-z]+\s*Pay/g,'').trim();
   const kv=k=>{const l=L.find(x=>x.startsWith(k));return l?l.slice(k.length).trim():''};
   d.date=kv('利用日');d.from=kv('乗車場所');d.to=kv('降車場所');d.co2a=kv('CO2削減量');d.co2b=kv('CO2排出量');
   d.issued=m(/発行日[：:]\s*(\S+)/);
@@ -97,7 +81,7 @@ function parse(L){
   return d;
 }
 
-function draw(d,o,logo){
+function draw(d,o){
   const S=PX,Wd=W*S,pad=3.9*S,cw=Wd-2*pad,R=pad+cw;
   const c=document.createElement('canvas');c.width=Wd;c.height=500*S;
   const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,Wd,c.height);
@@ -114,9 +98,7 @@ function draw(d,o,logo){
   const SP=mm=>{y+=mm*S};
   const band=(h)=>{g.fillStyle='#f1f2f4';g.fillRect(pad,y,cw,h*S)};
 
-  if(logo){const w=Math.min(9.5*S*logo.width/logo.height,cw*.5),h=w*logo.height/logo.width;
-    g.drawImage(logo,(Wd-w)/2,y,w,h);y+=h+2.5*S}
-  T('領収書',Wd/2,4.6,INK,700,'center',1.4);y+=4.6*S*1.4;HR(INK,.35,false,1.4);
+  T('タクシー料金',Wd/2,4.6,INK,700,'center',1.4);y+=4.6*S*1.4;HR(INK,.35,false,1.4);
   T(d.name+' 様',pad,3.7,INK,700);y+=3.7*S*1.5;HR('#d5d8dd',.2,false,1.4);
   SP(1.2);band(12);F(6.4,700);g.fillStyle=INK;g.textAlign='center';g.fillText(d.total,Wd/2,y+6*S+6.4*S*.35);y+=14*S;
   if(d.taxBase)P(d.taxBase,3.2,INK);
@@ -130,8 +112,9 @@ function draw(d,o,logo){
   T('降車場所',pad,3.1,MUT);y+=3.1*S*1.5;P(d.to,3.4,INK,400,1.45);SP(.8);
   if(o.co2){if(d.co2a)LR('CO2削減量',d.co2a,3.2,MUT);if(d.co2b)LR('CO2排出量',d.co2b,3.2,MUT)}
   HR('#cfd2d8',.2,false,1.8);
-  P(`発行日：${d.issued}`,3,MUT);P(`Order ID：${d.oid}`,3,MUT);P(`登録番号：${d.reg}`,3,MUT);SP(.8);
-  d.co.forEach((s,i)=>P(s,i?3.2:3.3,INK,i?400:700));
+  if(d.issued)P(`発行日：${d.issued}`,3,MUT);if(d.oid)P(`Order ID：${d.oid}`,3,MUT);
+  if(d.reg)P(`登録番号：${d.reg}`,3,MUT);
+  SP(.8);d.co.forEach((s,i)=>P(s,i?3.2:3.3,INK,i?400:700));
   const H=Math.ceil(y+3*S),out=document.createElement('canvas');out.width=Wd;out.height=H;
   const q=out.getContext('2d');q.drawImage(c,0,0,Wd,H,0,0,Wd,H);
   q.strokeStyle='#4a4f59';q.lineWidth=.25*S;q.strokeRect(.125*S,.125*S,Wd-.25*S,H-.25*S);
@@ -163,12 +146,12 @@ function pdfFrom(cv){
 function save(blob,ext){
   const m=(cur.d.date||'').match(/(\d{4})\/(\d{2})\/(\d{2})/);
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
-  a.download=`GO領収書_${W}mm_${m?m[1]+m[2]+m[3]:'receipt'}.${ext}`;
+  a.download=`タクシー料金レシート_${W}mm_${m?m[1]+m[2]+m[3]:'receipt'}.${ext}`;
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 }
 
 function render(){
-  outCanvas=draw(cur.d,{co2:$('co2').checked},cur.logo);
+  outCanvas=draw(cur.d,{co2:$('co2').checked});
   const cv=$('cv');cv.width=outCanvas.width;cv.height=outCanvas.height;
   cv.getContext('2d').drawImage(outCanvas,0,0);
   $('raw').textContent=cur.raw;$('out').hidden=false;
@@ -179,11 +162,11 @@ $('f').addEventListener('change',async e=>{
   $('err').textContent='';
   try{
     const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
-    const page=await pdf.getPage(1),lines=await getLines(page),logo=await getLogo(page).catch(()=>null);
-    cur={d:parse(lines),logo,raw:lines.join('\n')};
+    const page=await pdf.getPage(1),lines=await getLines(page);
+    cur={d:parse(lines),raw:lines.join('\n')};
     if(!cur.d.total||!cur.d.rows.length)$('err').textContent='読み取れない項目があります。下の「読み取った文字」を確認してください。';
     render();
-  }catch(x){$('err').textContent='PDFを読み込めませんでした。GOの領収書PDFか確認してください。('+x.message+')'}
+  }catch(x){$('err').textContent='PDFを読み込めませんでした。料金の書かれたPDFか確認してください。('+x.message+')'}
   e.target.value='';
 });
 $('co2').addEventListener('change',()=>cur&&render());
